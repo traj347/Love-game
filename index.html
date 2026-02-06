@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Love Game</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { color-scheme: light; }
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .script { font-family: Pacifico, cursive; }
+
+    /* Subtle floating background hearts */
+    .bg-hearts::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 10% 10%, rgba(255, 255, 255, 0.55) 0 2px, transparent 3px) 0 0/110px 110px,
+        radial-gradient(circle at 70% 30%, rgba(255, 255, 255, 0.45) 0 2px, transparent 3px) 0 0/150px 150px,
+        radial-gradient(circle at 30% 70%, rgba(255, 255, 255, 0.35) 0 2px, transparent 3px) 0 0/170px 170px;
+      opacity: 0.7;
+      animation: drift 18s linear infinite;
+    }
+    @keyframes drift {
+      from { transform: translateY(0px); }
+      to { transform: translateY(60px); }
+    }
+
+    /* Canvas crisp scaling */
+    canvas { image-rendering: auto; }
+
+    /* Tiny utility animations */
+    @keyframes pop {
+      0% { transform: scale(0.96); opacity: 0.6; }
+      60% { transform: scale(1.02); opacity: 1; }
+      100% { transform: scale(1); }
+    }
+    .anim-pop { animation: pop 240ms ease-out; }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .anim-shake { animation: shake 260ms ease-in-out; }
+
+    /* Confetti canvas overlay */
+    #confettiCanvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+
+    /* Prevent text selection for draggable/tap tiles */
+    .noselect { user-select: none; -webkit-user-select: none; }
+  </style>
+</head>
+<body class="bg-hearts min-h-screen bg-gradient-to-b from-rose-200 via-pink-100 to-amber-100 text-slate-800">
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <div class="max-w-3xl mx-auto px-4 py-8">
+    <header class="text-center">
+      <div class="inline-flex items-center gap-3 justify-center">
+        <div class="h-10 w-10 rounded-2xl bg-white/60 backdrop-blur border border-white/60 shadow-sm grid place-items-center">
+          <span class="text-2xl">❤</span>
+        </div>
+        <h1 class="script text-4xl sm:text-5xl text-rose-700 drop-shadow-sm">Mini Love Game</h1>
+      </div>
+      <p class="mt-3 text-slate-700/90">A tiny, romantic challenge: catch hearts, then unlock the message.</p>
+    </header>
+
+    <main class="mt-6">
+      <div class="rounded-3xl bg-white/70 backdrop-blur border border-white/60 shadow-xl overflow-hidden">
+        <!-- Top status bar -->
+        <div class="px-5 py-4 border-b border-white/60 flex flex-wrap gap-3 items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-100 text-rose-700 text-sm">
+              <span class="">💘</span>
+              <span id="statusText" class="font-semibold">Ready for romance?</span>
+            </span>
+            <span id="subStatusText" class="text-sm text-slate-600 hidden sm:inline"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnSound" class="px-3 py-1.5 rounded-xl bg-white/70 border border-white/70 hover:bg-white text-sm font-semibold">Sound: On</button>
+            <button id="btnReset" class="px-3 py-1.5 rounded-xl bg-white/70 border border-white/70 hover:bg-white text-sm font-semibold">Restart</button>
+          </div>
+        </div>
+
+        <!-- Screens -->
+        <section id="screenIntro" class="p-6 sm:p-8">
+          <div class="grid md:grid-cols-2 gap-6 items-center">
+            <div>
+              <h2 class="script text-3xl text-rose-700">For someone special</h2>
+              <p class="mt-3 text-slate-700">
+                First: <span class="font-semibold">catch the hearts</span>.
+                Second: <span class="font-semibold">solve the love puzzle</span>.
+                If you win… a surprise appears.
+              </p>
+
+              <div class="mt-5 rounded-2xl bg-white/70 border border-white/80 p-4">
+                <label class="text-sm font-semibold text-slate-700">Her name (optional, but extra cute)</label>
+                <div class="mt-2 flex gap-2">
+                  <input id="inputName" class="flex-1 px-3 py-2 rounded-xl border border-white/80 bg-white/70 focus:outline-none focus:ring-2 focus:ring-rose-300" placeholder="Type her name…" maxlength="24" />
+                  <button id="btnStart" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow">Start</button>
+                </div>
+                <p class="mt-2 text-xs text-slate-600">Tip: Works on phone—use the on-screen controls or drag left/right.</p>
+              </div>
+
+              <div class="mt-5 grid grid-cols-3 gap-3">
+                <div class="rounded-2xl bg-rose-50 border border-rose-100 p-3">
+                  <div class="text-xl">💞</div>
+                  <div class="mt-1 text-sm font-semibold">Catch hearts</div>
+                  <div class="text-xs text-slate-600">Move & collect</div>
+                </div>
+                <div class="rounded-2xl bg-amber-50 border border-amber-100 p-3">
+                  <div class="text-xl">🧩</div>
+                  <div class="mt-1 text-sm font-semibold">Solve puzzle</div>
+                  <div class="text-xs text-slate-600">Unlock words</div>
+                </div>
+                <div class="rounded-2xl bg-pink-50 border border-pink-100 p-3">
+                  <div class="text-xl">🎁</div>
+                  <div class="mt-1 text-sm font-semibold">Surprise</div>
+                  <div class="text-xs text-slate-600">When you win</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-3xl bg-gradient-to-b from-rose-100 to-white border border-white/70 p-5 shadow-sm">
+              <div class="text-center">
+                <div class="script text-2xl text-rose-700">How to play</div>
+                <div class="mt-3 text-sm text-slate-700 space-y-2">
+                  <p><span class="font-semibold">Stage 1:</span> Catch <span class="font-semibold">12</span> falling hearts before time runs out.</p>
+                  <p><span class="font-semibold">Stage 2:</span> Fill the slots to reveal the hidden message.</p>
+                  <p class="text-slate-600">Controls: Arrow keys / A-D, or drag, or tap the buttons.</p>
+                </div>
+                <div class="mt-4 flex items-center justify-center gap-2">
+                  <span class="px-3 py-1 rounded-full bg-white/70 border border-white/80 text-xs font-semibold">No downloads</span>
+                  <span class="px-3 py-1 rounded-full bg-white/70 border border-white/80 text-xs font-semibold">Just love</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="screenStage1" class="p-6 sm:p-8 hidden">
+          <div class="flex flex-col gap-5">
+            <div class="flex flex-wrap gap-3 items-center justify-between">
+              <div class="flex flex-wrap gap-2 items-center">
+                <span class="px-3 py-1.5 rounded-full bg-rose-50 border border-rose-100 text-sm font-semibold text-rose-700">Stage 1: Catch the Hearts</span>
+                <span class="px-3 py-1.5 rounded-full bg-white/70 border border-white/80 text-sm font-semibold">Score: <span id="score">0</span>/<span id="target">12</span></span>
+                <span class="px-3 py-1.5 rounded-full bg-white/70 border border-white/80 text-sm font-semibold">Time: <span id="time">35</span>s</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btnStage1Start" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow">Play</button>
+                <button id="btnStage1Retry" class="px-4 py-2 rounded-xl bg-white/70 border border-white/80 hover:bg-white font-semibold">Retry</button>
+              </div>
+            </div>
+
+            <div class="rounded-3xl bg-white/70 border border-white/70 overflow-hidden shadow-sm">
+              <div class="p-3 flex items-center justify-between">
+                <div class="text-sm text-slate-700"><span class="font-semibold">Move</span> to catch hearts. Don’t let them break your heart.</div>
+                <div id="stage1Hint" class="text-xs text-slate-500">Drag anywhere in the game to move.</div>
+              </div>
+              <div class="relative">
+                <canvas id="gameCanvas" class="block w-full" height="520"></canvas>
+                <div id="stage1Overlay" class="absolute inset-0 hidden items-center justify-center bg-white/55 backdrop-blur-sm">
+                  <div class="text-center p-6">
+                    <div id="overlayTitle" class="script text-3xl text-rose-700">Ready?</div>
+                    <div id="overlayBody" class="mt-2 text-slate-700">Press Play to begin.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-4 border-t border-white/70">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button id="btnLeft" class="noselect px-3 py-3 rounded-2xl bg-white/70 border border-white/80 hover:bg-white font-semibold">⬅ Left</button>
+                  <button id="btnRight" class="noselect px-3 py-3 rounded-2xl bg-white/70 border border-white/80 hover:bg-white font-semibold">Right ➡</button>
+                  <button id="btnBoost" class="noselect px-3 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow">💨 Boost</button>
+                  <button id="btnSkip" class="noselect px-3 py-3 rounded-2xl bg-white/70 border border-white/80 hover:bg-white font-semibold">Skip to Puzzle</button>
+                </div>
+                <p class="mt-2 text-xs text-slate-600">Boost gives a short burst (because love makes you faster).</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="screenStage2" class="p-6 sm:p-8 hidden">
+          <div class="flex flex-col gap-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap gap-2 items-center">
+                <span class="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-100 text-sm font-semibold text-amber-800">Stage 2: Love Puzzle</span>
+                <span class="px-3 py-1.5 rounded-full bg-white/70 border border-white/80 text-sm font-semibold">Correct: <span id="puzzleCorrect">0</span>/<span id="puzzleTotal">8</span></span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btnPuzzleShuffle" class="px-4 py-2 rounded-xl bg-white/70 border border-white/80 hover:bg-white font-semibold">Shuffle</button>
+                <button id="btnPuzzleReset" class="px-4 py-2 rounded-xl bg-white/70 border border-white/80 hover:bg-white font-semibold">Reset</button>
+              </div>
+            </div>
+
+            <div class="rounded-3xl bg-white/70 border border-white/70 p-5 shadow-sm">
+              <div class="text-sm text-slate-700">
+                Tap a letter tile, then tap the next empty slot. Fill the phrase to unlock the surprise.
+              </div>
+
+              <div class="mt-4">
+                <div id="slots" class="flex flex-wrap gap-2 items-center justify-center"></div>
+                <div class="mt-4 h-px bg-white/80"></div>
+                <div class="mt-4">
+                  <div class="text-xs font-semibold text-slate-600">Tiles</div>
+                  <div id="tiles" class="mt-2 flex flex-wrap gap-2 justify-center"></div>
+                </div>
+              </div>
+
+              <div class="mt-5 flex flex-wrap gap-2 justify-center">
+                <button id="btnPuzzleHint" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow">Hint</button>
+                <button id="btnPuzzleContinue" class="px-4 py-2 rounded-xl bg-white/70 border border-white/80 hover:bg-white font-semibold">Continue</button>
+              </div>
+
+              <p id="hintText" class="mt-3 text-center text-sm text-slate-600 hidden"></p>
+            </div>
+          </div>
+        </section>
+
+        <section id="screenWin" class="p-6 sm:p-10 hidden">
+          <div class="text-center">
+            <div class="script text-4xl sm:text-5xl text-rose-700">You did it!</div>
+            <div class="mt-3 text-slate-700">You caught the hearts and solved the message. Now… your surprise:</div>
+
+            <div class="mt-6 rounded-3xl bg-gradient-to-b from-white/80 to-rose-50/70 border border-white/70 p-6 shadow-sm">
+              <div id="winTo" class="text-sm font-semibold text-slate-600"></div>
+              <div id="winMessage" class="mt-3 text-2xl sm:text-3xl script text-rose-700 leading-snug"></div>
+              <div id="winSub" class="mt-3 text-sm text-slate-700"></div>
+
+              <div class="mt-6 flex flex-wrap gap-2 justify-center">
+                <button id="btnReplay" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow">Play Again</button>
+                <button id="btnSecret" class="px-5 py-2.5 rounded-xl bg-white/70 border border-white/80 hover:bg-white font-semibold">One more surprise</button>
+              </div>
+
+              <div id="secretBox" class="mt-5 hidden">
+                <div class="rounded-2xl bg-white/70 border border-white/80 p-4">
+                  <div class="text-sm font-semibold text-slate-700">Secret message</div>
+                  <div id="secretText" class="mt-2 text-slate-700"></div>
+                </div>
+              </div>
+            </div>
+
+            <p class="mt-6 text-xs text-slate-600">Made with love. (Okay, and some JavaScript.)</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // ---------- Helpers ----------
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function rand(a, b) { return a + Math.random() * (b - a); }
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    // ---------- Sound (tiny WebAudio synth) ----------
+    let audioEnabled = true;
+    let audioCtx = null;
+
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function beep({ freq = 660, dur = 0.08, type = 'sine', gain = 0.03 } = {}) {
+      if (!audioEnabled) return;
+      ensureAudio();
+      const t0 = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.start(t0);
+      o.stop(t0 + dur + 0.02);
+    }
+
+    function chimeWin() {
+      if (!audioEnabled) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, i) => setTimeout(() => beep({ freq: f, dur: 0.12, type: 'triangle', gain: 0.04 }), i * 110));
+    }
+
+    // ---------- Screen management ----------
+    const screens = {
+      intro: $('#screenIntro'),
+      stage1: $('#screenStage1'),
+      stage2: $('#screenStage2'),
+      win: $('#screenWin')
+    };
+
+    function showScreen(name) {
+      Object.entries(screens).forEach(([k, el]) => {
+        el.classList.toggle('hidden', k !== name);
+      });
+    }
+
+    function setStatus(main, sub = '') {
+      $('#statusText').textContent = main;
+      $('#subStatusText').textContent = sub;
+      $('#subStatusText').classList.toggle('hidden', !sub);
+    }
+
+    // ---------- Personalization ----------
+    let herName = '';
+
+    function getDisplayName() {
+      const n = (herName || '').trim();
+      return n ? n : 'my love';
+    }
+
+    // ---------- Stage 1: Catch hearts (Canvas) ----------
+    const canvas = $('#gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let stage1 = null;
+
+    function resetStage1State() {
+      stage1 = {
+        running: false,
+        over: false,
+        won: false,
+        score: 0,
+        target: 12,
+        timeLeft: 35,
+        startTs: 0,
+        lastTs: 0,
+        spawnAcc: 0,
+        miss: 0,
+        boost: 0,
+        moveDir: 0,
+        pointerActive: false,
+        pointerX: null,
+        player: { x: 0.5, y: 0.9, r: 0.06, vx: 0 },
+        hearts: [],
+        broken: []
+      };
+      $('#score').textContent = '0';
+      $('#target').textContent = String(stage1.target);
+      $('#time').textContent = String(stage1.timeLeft);
+    }
+
+    function resizeCanvas() {
+      const containerWidth = canvas.clientWidth;
+      const cssH = canvas.getAttribute('height') ? Number(canvas.getAttribute('height')) : 520;
+      const cssW = containerWidth;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      canvas.width = Math.floor(cssW * dpr);
+      canvas.height = Math.floor(cssH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // We draw in CSS pixels for simplicity.
+      canvas.style.height = cssH + 'px';
+    }
+
+    function heartPath(cx, cy, s) {
+      ctx.beginPath();
+      const topCurveHeight = s * 0.3;
+      ctx.moveTo(cx, cy + topCurveHeight);
+      ctx.bezierCurveTo(cx, cy, cx - s / 2, cy, cx - s / 2, cy + topCurveHeight);
+      ctx.bezierCurveTo(cx - s / 2, cy + (s + topCurveHeight) / 2, cx, cy + (s + topCurveHeight) / 2, cx, cy + s);
+      ctx.bezierCurveTo(cx, cy + (s + topCurveHeight) / 2, cx + s / 2, cy + (s + topCurveHeight) / 2, cx + s / 2, cy + topCurveHeight);
+      ctx.bezierCurveTo(cx + s / 2, cy, cx, cy, cx, cy + topCurveHeight);
+      ctx.closePath();
+    }
+
+    function drawStage1() {
+      const w = canvas.clientWidth;
+      const h = Number(canvas.style.height.replace('px','')) || 520;
+
+      // Background
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, 'rgba(244, 63, 94, 0.08)');
+      g.addColorStop(1, 'rgba(251, 191, 36, 0.08)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft floor
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.fillRect(0, h * 0.92, w, h * 0.08);
+
+      // Broken hearts (misses)
+      stage1.broken.forEach(b => {
+        ctx.save();
+        ctx.globalAlpha = b.a;
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.rot);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
+        heartPath(0, 0, b.s);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Hearts
+      stage1.hearts.forEach(heart => {
+        ctx.save();
+        ctx.translate(heart.x, heart.y);
+        ctx.rotate(heart.rot);
+        const grd = ctx.createLinearGradient(-heart.s, -heart.s, heart.s, heart.s);
+        grd.addColorStop(0, 'rgba(244, 63, 94, 0.95)');
+        grd.addColorStop(1, 'rgba(251, 113, 133, 0.9)');
+        ctx.fillStyle = grd;
+        ctx.shadowColor = 'rgba(244, 63, 94, 0.25)';
+        ctx.shadowBlur = 12;
+        heartPath(0, 0, heart.s);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Player (cute avatar)
+      const px = stage1.player.x * w;
+      const py = stage1.player.y * h;
+      const pr = stage1.player.r * Math.min(w, h);
+
+      // Body
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Face
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.beginPath();
+      ctx.arc(-pr * 0.28, -pr * 0.15, pr * 0.08, 0, Math.PI * 2);
+      ctx.arc(pr * 0.28, -pr * 0.15, pr * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Smile
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, pr * 0.05, pr * 0.28, 0, Math.PI);
+      ctx.stroke();
+
+      // Small heart above head
+      ctx.save();
+      ctx.translate(0, -pr * 1.2);
+      ctx.rotate(Math.sin(Date.now()/260) * 0.2);
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.95)';
+      heartPath(0, 0, pr * 0.45);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+
+      // HUD hint (if not running)
+      if (!stage1.running && !stage1.over) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.font = '600 14px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Press Play (or hit Space) to start catching hearts!', w / 2, h * 0.5);
+        ctx.restore();
+      }
+
+      // Danger meter (misses)
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.font = '600 12px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Misses:', 12, 22);
+      for (let i = 0; i < 5; i++) {
+        ctx.globalAlpha = i < stage1.miss ? 0.25 : 0.12;
+        ctx.fillStyle = i < stage1.miss ? 'rgba(244, 63, 94, 0.9)' : 'rgba(15, 23, 42, 0.6)';
+        heartPath(70 + i * 18, 14, 10);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function spawnHeart() {
+      const w = canvas.clientWidth;
+      const h = Number(canvas.style.height.replace('px','')) || 520;
+      const s = rand(14, 22);
+      stage1.hearts.push({
+        x: rand(16, w - 16),
+        y: -s - 10,
+        vy: rand(80, 150),
+        s,
+        rot: rand(-0.8, 0.8),
+        vr: rand(-1.8, 1.8)
+      });
+    }
+
+    function breakHeart(x, y, s) {
+      stage1.broken.push({ x, y, s: s * 0.9, a: 0.9, rot: rand(-1, 1), vy: rand(10, 25) });
+      beep({ freq: 180, dur: 0.08, type: 'square', gain: 0.015 });
+    }
+
+    function updateStage1(ts) {
+      if (!stage1) return;
+      const w = canvas.clientWidth;
+      const h = Number(canvas.style.height.replace('px','')) || 520;
+
+      if (!stage1.lastTs) stage1.lastTs = ts;
+      const dt = Math.min(0.033, (ts - stage1.lastTs) / 1000);
+      stage1.lastTs = ts;
+
+      // Always draw (even paused)
+      drawStage1();
+
+      if (!stage1.running || stage1.over) {
+        requestAnimationFrame(updateStage1);
+        return;
+      }
+
+      // Timer
+      stage1.timeLeft -= dt;
+      $('#time').textContent = String(Math.max(0, Math.ceil(stage1.timeLeft)));
+
+      // Spawn hearts
+      stage1.spawnAcc += dt;
+      const spawnEvery = 0.42; // hearts/s
+      while (stage1.spawnAcc >= spawnEvery) {
+        stage1.spawnAcc -= spawnEvery;
+        spawnHeart();
+      }
+
+      // Player control
+      const baseSpeed = 0.82; // normalized per second
+      const boostSpeed = stage1.boost > 0 ? 0.55 : 0;
+      if (stage1.boost > 0) stage1.boost -= dt;
+
+      let desired = stage1.moveDir;
+      if (stage1.pointerActive && stage1.pointerX !== null) {
+        const targetX = stage1.pointerX / w;
+        const diff = targetX - stage1.player.x;
+        desired = clamp(diff * 3.2, -1, 1);
+      }
+
+      const speed = (baseSpeed + boostSpeed) * dt;
+      stage1.player.x += desired * speed;
+      stage1.player.x = clamp(stage1.player.x, stage1.player.r, 1 - stage1.player.r);
+
+      // Update hearts
+      const px = stage1.player.x * w;
+      const py = stage1.player.y * h;
+      const pr = stage1.player.r * Math.min(w, h);
+
+      for (let i = stage1.hearts.length - 1; i >= 0; i--) {
+        const he = stage1.hearts[i];
+        he.y += he.vy * dt;
+        he.rot += he.vr * dt;
+
+        // Collision
+        const dx = he.x - px;
+        const dy = he.y - py;
+        const rr = pr * 0.88 + he.s * 0.55;
+        if (dx * dx + dy * dy < rr * rr) {
+          stage1.hearts.splice(i, 1);
+          stage1.score++;
+          $('#score').textContent = String(stage1.score);
+          beep({ freq: 740 + stage1.score * 8, dur: 0.06, type: 'triangle', gain: 0.03 });
+          // little pop
+          $('#score').parentElement?.classList?.add('anim-pop');
+          setTimeout(() => $('#score').parentElement?.classList?.remove('anim-pop'), 260);
+
+          if (stage1.score >= stage1.target) {
+            stage1.won = true;
+            endStage1(true);
+            break;
+          }
+          continue;
+        }
+
+        // Missed
+        if (he.y > h + he.s) {
+          stage1.hearts.splice(i, 1);
+          stage1.miss++;
+          breakHeart(he.x, h * 0.93, he.s);
+          if (stage1.miss >= 5) {
+            endStage1(false, 'Too many misses. But hey… love gives infinite retries.');
+            break;
+          }
+        }
+      }
+
+      // Update broken hearts
+      for (let i = stage1.broken.length - 1; i >= 0; i--) {
+        const b = stage1.broken[i];
+        b.y += b.vy * dt;
+        b.a -= dt * 0.9;
+        b.rot += dt * 0.8;
+        if (b.a <= 0) stage1.broken.splice(i, 1);
+      }
+
+      // Time out
+      if (stage1.timeLeft <= 0) {
+        endStage1(false, 'Time’s up. Quick! Try again—my heart is still falling for you.');
+      }
+
+      requestAnimationFrame(updateStage1);
+    }
+
+    function overlay(show, title = '', body = '') {
+      const o = $('#stage1Overlay');
+      o.classList.toggle('hidden', !show);
+      o.classList.toggle('flex', show);
+      if (title) $('#overlayTitle').textContent = title;
+      if (body) $('#overlayBody').textContent = body;
+    }
+
+    function startStage1() {
+      resetStage1State();
+      setStatus('Stage 1: Catch the hearts', 'Catch 12 hearts to unlock the puzzle.');
+      overlay(true, '3… 2… 1…', 'Get ready to catch some love.');
+
+      // Countdown
+      let n = 3;
+      const tick = () => {
+        if (n > 1) {
+          n--;
+          $('#overlayTitle').textContent = `${n}…`;
+          beep({ freq: 520 + (3 - n) * 90, dur: 0.07, type: 'sine', gain: 0.02 });
+          setTimeout(tick, 500);
+        } else {
+          $('#overlayTitle').textContent = 'GO!';
+          beep({ freq: 880, dur: 0.09, type: 'triangle', gain: 0.035 });
+          setTimeout(() => {
+            overlay(false);
+            stage1.running = true;
+            stage1.lastTs = 0;
+          }, 300);
+        }
+      };
+      setTimeout(tick, 500);
+    }
+
+    function endStage1(won, message = '') {
+      stage1.running = false;
+      stage1.over = true;
+      stage1.won = won;
+
+      if (won) {
+        overlay(true, 'Stage 1 Complete!', 'Hearts caught. Next: unlock the message.');
+        chimeWin();
+        setStatus('Stage 1 complete 💘', 'On to the puzzle…');
+        setTimeout(() => {
+          overlay(false);
+          initPuzzle();
+          showScreen('stage2');
+          setStatus('Stage 2: Love Puzzle', 'Place the letters to reveal the message.');
+        }, 1100);
+      } else {
+        overlay(true, 'Try again', message || 'One more round?');
+        setStatus('Almost!', 'Press Retry to try again.');
+      }
+    }
+
+    // Pointer controls
+    function stage1Pointer(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+      stage1.pointerX = clamp(x, 0, rect.width);
+    }
+
+    // ---------- Stage 2: Puzzle ----------
+    const PUZZLE_PHRASE = 'I LOVE YOU';
+    const PUZZLE_LETTERS = ['I','L','O','V','E','Y','O','U'];
+    const SLOT_PATTERN = ['I',' ','L','O','V','E',' ','Y','O','U'];
+
+    let puzzle = null;
+
+    function initPuzzle() {
+      puzzle = {
+        selectedId: null,
+        correct: 0,
+        total: PUZZLE_LETTERS.length,
+        placements: Array(SLOT_PATTERN.length).fill(null),
+        tileBag: shuffle(PUZZLE_LETTERS.map((ch, idx) => ({ id: 't' + idx + '_' + Math.random().toString(16).slice(2), ch })))
+      };
+
+      $('#puzzleCorrect').textContent = '0';
+      $('#puzzleTotal').textContent = String(puzzle.total);
+
+      renderPuzzle();
+      $('#hintText').classList.add('hidden');
+      $('#hintText').textContent = '';
+    }
+
+    function renderPuzzle() {
+      // Slots
+      const slots = $('#slots');
+      slots.innerHTML = '';
+
+      SLOT_PATTERN.forEach((expected, i) => {
+        if (expected === ' ') {
+          const gap = document.createElement('div');
+          gap.className = 'w-4';
+          slots.appendChild(gap);
+          return;
+        }
+
+        const filled = puzzle.placements[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.slot = String(i);
+        btn.className = 'noselect w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border shadow-sm grid place-items-center font-extrabold text-lg ' +
+          (filled ? 'bg-rose-600 text-white border-rose-500' : 'bg-white/70 border-white/80 text-slate-700 hover:bg-white');
+        btn.textContent = filled ? filled.ch : '•';
+        btn.addEventListener('click', () => onSlotClick(i));
+        slots.appendChild(btn);
+      });
+
+      // Tiles
+      const tiles = $('#tiles');
+      tiles.innerHTML = '';
+
+      puzzle.tileBag.forEach(t => {
+        const isSelected = puzzle.selectedId === t.id;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.dataset.tile = t.id;
+        tile.className = 'noselect px-4 py-3 rounded-2xl border shadow-sm font-extrabold text-lg transition ' +
+          (isSelected
+            ? 'bg-rose-600 text-white border-rose-500 scale-[1.03]'
+            : 'bg-white/70 border-white/80 hover:bg-white text-slate-800');
+        tile.textContent = t.ch;
+        tile.addEventListener('click', () => onTileClick(t.id));
+        tiles.appendChild(tile);
+      });
+
+      // Continue button
+      $('#btnPuzzleContinue').disabled = puzzle.correct !== puzzle.total;
+      $('#btnPuzzleContinue').classList.toggle('opacity-50', puzzle.correct !== puzzle.total);
+      $('#btnPuzzleContinue').classList.toggle('cursor-not-allowed', puzzle.correct !== puzzle.total);
+    }
+
+    function onTileClick(tileId) {
+      if (!puzzle) return;
+      puzzle.selectedId = (puzzle.selectedId === tileId) ? null : tileId;
+      beep({ freq: 520, dur: 0.05, type: 'sine', gain: 0.02 });
+      renderPuzzle();
+    }
+
+    function onSlotClick(slotIndex) {
+      if (!puzzle) return;
+      const expected = SLOT_PATTERN[slotIndex];
+      if (expected === ' ') return;
+      if (puzzle.placements[slotIndex]) {
+        // already filled
+        beep({ freq: 240, dur: 0.05, type: 'square', gain: 0.012 });
+        return;
+      }
+      if (!puzzle.selectedId) {
+        // highlight gently
+        const slotBtn = document.querySelector(`[data-slot="${slotIndex}"]`);
+        slotBtn?.classList?.add('anim-shake');
+        setTimeout(() => slotBtn?.classList?.remove('anim-shake'), 280);
+        return;
+      }
+
+      const tile = puzzle.tileBag.find(t => t.id === puzzle.selectedId);
+      if (!tile) return;
+
+      if (tile.ch === expected) {
+        // Place
+        puzzle.placements[slotIndex] = tile;
+        puzzle.tileBag = puzzle.tileBag.filter(t => t.id !== tile.id);
+        puzzle.selectedId = null;
+        puzzle.correct++;
+        $('#puzzleCorrect').textContent = String(puzzle.correct);
+        beep({ freq: 720, dur: 0.06, type: 'triangle', gain: 0.03 });
+
+        // pop animation on slots container
+        $('#slots').classList.add('anim-pop');
+        setTimeout(() => $('#slots').classList.remove('anim-pop'), 250);
+
+        if (puzzle.correct === puzzle.total) {
+          chimeWin();
+          setStatus('Unlocked 💞', 'Press Continue for your surprise…');
+        }
+        renderPuzzle();
+      } else {
+        // Wrong
+        const slotBtn = document.querySelector(`[data-slot="${slotIndex}"]`);
+        slotBtn?.classList?.add('anim-shake');
+        setTimeout(() => slotBtn?.classList?.remove('anim-shake'), 280);
+        beep({ freq: 160, dur: 0.08, type: 'square', gain: 0.012 });
+        puzzle.selectedId = null;
+        renderPuzzle();
+      }
+    }
+
+    function hintPuzzle() {
+      // Find first empty slot and select correct tile if present
+      for (let i = 0; i < SLOT_PATTERN.length; i++) {
+        const expected = SLOT_PATTERN[i];
+        if (expected === ' ') continue;
+        if (!puzzle.placements[i]) {
+          const tile = puzzle.tileBag.find(t => t.ch === expected);
+          $('#hintText').classList.remove('hidden');
+          $('#hintText').textContent = `Try placing “${expected}” next.`;
+          if (tile) {
+            puzzle.selectedId = tile.id;
+            renderPuzzle();
+          }
+          beep({ freq: 440, dur: 0.06, type: 'sine', gain: 0.02 });
+          return;
+        }
+      }
+    }
+
+    // ---------- Win screen (typing + confetti) ----------
+    const confettiCanvas = $('#confettiCanvas');
+    const cctx = confettiCanvas.getContext('2d');
+    let confetti = { running: false, parts: [], startTs: 0 };
+
+    function resizeConfetti() {
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      confettiCanvas.width = Math.floor(window.innerWidth * dpr);
+      confettiCanvas.height = Math.floor(window.innerHeight * dpr);
+      cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function startConfetti(durationMs = 6500) {
+      resizeConfetti();
+      confetti.running = true;
+      confetti.parts = [];
+      confetti.startTs = performance.now();
+
+      const colors = ['#fb7185', '#f43f5e', '#fda4af', '#fbbf24', '#60a5fa', '#a78bfa'];
+      for (let i = 0; i < 220; i++) {
+        confetti.parts.push({
+          x: rand(0, window.innerWidth),
+          y: rand(-window.innerHeight, 0),
+          vx: rand(-50, 50),
+          vy: rand(80, 180),
+          r: rand(2, 5),
+          rot: rand(0, Math.PI * 2),
+          vr: rand(-4, 4),
+          color: colors[Math.floor(Math.random() * colors.length)],
+          shape: Math.random() < 0.35 ? 'heart' : 'rect'
+        });
+      }
+
+      const loop = (ts) => {
+        if (!confetti.running) return;
+        const elapsed = ts - confetti.startTs;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        cctx.clearRect(0, 0, w, h);
+
+        confetti.parts.forEach(p => {
+          p.x += p.vx * 0.016;
+          p.y += p.vy * 0.016;
+          p.rot += p.vr * 0.016;
+
+          if (p.y > h + 20) {
+            p.y = rand(-120, -20);
+            p.x = rand(0, w);
+          }
+
+          cctx.save();
+          cctx.translate(p.x, p.y);
+          cctx.rotate(p.rot);
+          cctx.fillStyle = p.color;
+          cctx.globalAlpha = 0.95;
+
+          if (p.shape === 'heart') {
+            heartPath(0, 0, p.r * 3.2);
+            cctx.fill();
+          } else {
+            cctx.fillRect(-p.r, -p.r, p.r * 2.2, p.r * 1.6);
+          }
+          cctx.restore();
+        });
+
+        if (elapsed > durationMs) {
+          confetti.running = false;
+          cctx.clearRect(0, 0, w, h);
+          return;
+        }
+
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    }
+
+    async function typeText(el, text, speed = 28) {
+      el.textContent = '';
+      for (let i = 0; i < text.length; i++) {
+        el.textContent += text[i];
+        if (text[i] !== ' ') beep({ freq: 920, dur: 0.02, type: 'sine', gain: 0.006 });
+        await new Promise(r => setTimeout(r, speed));
+      }
+    }
+
+    function showWin() {
+      showScreen('win');
+      setStatus('Surprise unlocked 🎁', '');
+
+      const toLine = `To: ${getDisplayName()}`;
+      $('#winTo').textContent = toLine;
+
+      const main = `I love you, ${getDisplayName()}.`;
+      const sub = `You just proved it: you catch hearts AND solve puzzles. That’s basically marriage material.`;
+      $('#winSub').textContent = '';
+
+      startConfetti(7200);
+      chimeWin();
+
+      typeText($('#winMessage'), main, 30).then(() => {
+        $('#winSub').textContent = sub;
+      });
+
+      // Secret
+      $('#secretBox').classList.add('hidden');
+      $('#secretText').textContent = '';
+    }
+
+    // ---------- Wiring / UI ----------
+    function goToStage1() {
+      showScreen('stage1');
+      setStatus('Stage 1: Catch the hearts', 'Catch 12 hearts to unlock the puzzle.');
+      resetStage1State();
+      overlay(true, 'Ready?', 'Press Play to begin.');
+      resizeCanvas();
+      stage1.lastTs = 0;
+      requestAnimationFrame(updateStage1);
+    }
+
+    // Intro
+    $('#btnStart').addEventListener('click', () => {
+      herName = $('#inputName').value;
+      beep({ freq: 660, dur: 0.06, type: 'triangle', gain: 0.03 });
+      goToStage1();
+    });
+
+    $('#inputName').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') $('#btnStart').click();
+    });
+
+    // Stage 1 buttons
+    $('#btnStage1Start').addEventListener('click', () => {
+      beep({ freq: 720, dur: 0.06, type: 'triangle', gain: 0.03 });
+      startStage1();
+    });
+
+    $('#btnStage1Retry').addEventListener('click', () => {
+      beep({ freq: 520, dur: 0.06, type: 'sine', gain: 0.02 });
+      startStage1();
+    });
+
+    $('#btnSkip').addEventListener('click', () => {
+      initPuzzle();
+      showScreen('stage2');
+      setStatus('Stage 2: Love Puzzle', 'Place the letters to reveal the message.');
+      beep({ freq: 600, dur: 0.06, type: 'triangle', gain: 0.02 });
+    });
+
+    // On-screen controls
+    function bindHold(btn, dir) {
+      const start = (e) => { e.preventDefault(); stage1.moveDir = dir; stage1.pointerActive = false; };
+      const stop = (e) => { e.preventDefault(); if (stage1.moveDir === dir) stage1.moveDir = 0; };
+
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', stop);
+      btn.addEventListener('pointercancel', stop);
+      btn.addEventListener('pointerleave', stop);
+    }
+    bindHold($('#btnLeft'), -1);
+    bindHold($('#btnRight'), 1);
+
+    $('#btnBoost').addEventListener('click', () => {
+      if (!stage1) return;
+      stage1.boost = 0.55;
+      beep({ freq: 980, dur: 0.07, type: 'sawtooth', gain: 0.02 });
+    });
+
+    // Keyboard
+    window.addEventListener('keydown', (e) => {
+      if (!stage1) return;
+      if (screens.stage1.classList.contains('hidden')) return;
+
+      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') stage1.moveDir = -1;
+      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') stage1.moveDir = 1;
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (!stage1.running && !stage1.over) startStage1();
+        else if (stage1.over && !stage1.won) startStage1();
+      }
+      if (e.key.toLowerCase() === 'b') $('#btnBoost').click();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (!stage1) return;
+      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') { if (stage1.moveDir === -1) stage1.moveDir = 0; }
+      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') { if (stage1.moveDir === 1) stage1.moveDir = 0; }
+    });
+
+    // Drag / pointer move on canvas
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!stage1) return;
+      stage1.pointerActive = true;
+      stage1Pointer(e);
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!stage1 || !stage1.pointerActive) return;
+      stage1Pointer(e);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (!stage1) return;
+      stage1.pointerActive = false;
+      stage1.pointerX = null;
+      canvas.releasePointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointercancel', () => {
+      if (!stage1) return;
+      stage1.pointerActive = false;
+      stage1.pointerX = null;
+    });
+
+    // Stage 2 buttons
+    $('#btnPuzzleShuffle').addEventListener('click', () => {
+      if (!puzzle) return;
+      puzzle.tileBag = shuffle(puzzle.tileBag);
+      puzzle.selectedId = null;
+      beep({ freq: 520, dur: 0.06, type: 'sine', gain: 0.02 });
+      renderPuzzle();
+    });
+
+    $('#btnPuzzleReset').addEventListener('click', () => {
+      beep({ freq: 440, dur: 0.06, type: 'sine', gain: 0.02 });
+      initPuzzle();
+    });
+
+    $('#btnPuzzleHint').addEventListener('click', () => {
+      if (!puzzle) return;
+      hintPuzzle();
+    });
+
+    $('#btnPuzzleContinue').addEventListener('click', () => {
+      if (!puzzle || puzzle.correct !== puzzle.total) {
+        beep({ freq: 180, dur: 0.08, type: 'square', gain: 0.012 });
+        $('#hintText').classList.remove('hidden');
+        $('#hintText').textContent = 'Finish the phrase first (it’s worth it).';
+        return;
+      }
+      showWin();
+    });
+
+    // Win buttons
+    $('#btnReplay').addEventListener('click', () => {
+      beep({ freq: 660, dur: 0.06, type: 'triangle', gain: 0.03 });
+      goToStage1();
+    });
+
+    $('#btnSecret').addEventListener('click', () => {
+      const box = $('#secretBox');
+      const open = !box.classList.contains('hidden');
+      box.classList.toggle('hidden');
+      beep({ freq: open ? 420 : 820, dur: 0.06, type: 'triangle', gain: 0.02 });
+
+      if (!open) {
+        const lines = [
+          `If love were a game, I’d still choose you as my favorite level.`,
+          `Tonight’s reward: one hug (minimum) and unlimited kisses (recommended).`,
+          `P.S. Your smile is my cheat code.`
+        ];
+        $('#secretText').textContent = lines[Math.floor(Math.random() * lines.length)];
+      }
+    });
+
+    // Global buttons
+    $('#btnReset').addEventListener('click', () => {
+      beep({ freq: 520, dur: 0.06, type: 'sine', gain: 0.02 });
+      herName = $('#inputName').value;
+      showScreen('intro');
+      setStatus('Ready for romance?', '');
+    });
+
+    $('#btnSound').addEventListener('click', () => {
+      audioEnabled = !audioEnabled;
+      $('#btnSound').textContent = `Sound: ${audioEnabled ? 'On' : 'Off'}`;
+      if (audioEnabled) beep({ freq: 880, dur: 0.06, type: 'triangle', gain: 0.03 });
+    });
+
+    // Resize
+    window.addEventListener('resize', () => {
+      if (!screens.stage1.classList.contains('hidden')) resizeCanvas();
+      resizeConfetti();
+    });
+
+    // Init
+    function boot() {
+      setStatus('Ready for romance?', '');
+      showScreen('intro');
+      resetStage1State();
+      resizeCanvas();
+      resizeConfetti();
+
+      // If user taps anywhere, unlock audio context gently
+      window.addEventListener('pointerdown', () => {
+        if (audioEnabled) ensureAudio();
+      }, { once: true });
+    }
+
+    boot();
+  </script>
+</body>
+                </html>
